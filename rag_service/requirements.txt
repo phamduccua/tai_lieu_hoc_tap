@@ -1,0 +1,10 @@
+pika
+minio
+qdrant-client
+openai
+python-dotenv
+PyMuPDF
+python-docx
+fastapi
+uvicorn
+pymongo

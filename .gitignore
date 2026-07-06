@@ -1,0 +1,65 @@
+# ===== Env / secrets =====
+.env
+.env.*
+**/.env
+**/.env.*
+# giữ lại các file mẫu
+!.env.example
+!**/.env.example
+
+# ===== Node (backend, view) =====
+node_modules/
+**/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ===== Python (rag_service) =====
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+
+# ===== Java / Maven (upload_service) =====
+target/
+**/target/
+*.class
+.mvn/
+!.mvn/wrapper/maven-wrapper.jar
+
+# ===== Expo / React Native (view) =====
+.expo/
+**/.expo/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# ===== Docker volumes / data =====
+data/
+minio_data/
+mongo_data/
+rabbitmq_data/
+qdrant_data/
+
+# ===== Logs =====
+*.log
+logs/
+
+# ===== IDE / OS =====
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+view/
