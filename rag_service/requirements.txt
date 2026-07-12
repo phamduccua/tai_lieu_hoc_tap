@@ -1,6 +1,6 @@
 pika
 minio
-qdrant-client
+qdrant-client==1.15.1
 openai
 python-dotenv
 PyMuPDF
