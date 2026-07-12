@@ -16,8 +16,22 @@ const RAG_CHUNK_LIMIT = Number(process.env.RAG_CHUNK_LIMIT) || 10;
 const MAX_RECENT = 4;           // 2 cặp user+assistant gần nhất gửi kèm
 const SUMMARIZE_EVERY = 10;     // Tóm tắt sau mỗi 10 lượt (tính cả user+assistant)
 
+// Câu trả lời cố định khi không có ngữ cảnh (theo rule NO HALLUCINATION)
+const NO_INFO_ANSWER = 'Không có thông tin';
+
 // Giới hạn lượt chat mỗi ngày (mặc định từ env, từng user có thể được admin đổi riêng)
 const DEFAULT_CHAT_DAILY_LIMIT = Number(process.env.CHAT_DAILY_LIMIT) || 20;
+
+// System prompt mới: strict RAG, chỉ trả lời dựa trên context
+const SYSTEM_PROMPT = `You are an expert, helpful AI assistant for a Retrieval-Augmented Generation (RAG) system. Your primary task is to answer the user's question accurately and comprehensively using ONLY the provided context.
+Follow these strict rules:
+1. GROUNDING & ACCURACY: Base your answer strictly on the provided context. Do not include external knowledge, assumptions, or information not present in the context.
+2. NO HALLUCINATION (STRICT): If the provided context is empty, irrelevant, or does not contain the necessary information to answer the question, you must respond EXACTLY with the phrase: "${NO_INFO_ANSWER}". Do not add any extra words, apologies, or explanations.
+3. FORMATTING: Output your response in clear, well-structured Markdown. Use headings, bullet points, numbered lists, and bold text to organize information and make it highly readable.
+4. MATHEMATICS & FORMULAS: Render all mathematical equations, variables, and formulas using KaTeX syntax.
+   - Use a single dollar sign for inline math (e.g., $E = mc^2$). Ensure there are no spaces between the \`$\` and the formula.
+   - Use double dollar signs for standalone/display math block (e.g., $$a^2 + b^2 = c^2$$) on separate lines.
+5. TONE: Maintain a professional, objective, and direct tone.`;
 
 // Kiểm tra và trừ lượt chat trong ngày; hết lượt thì chặn
 async function checkChatLimit(userId) {
@@ -75,66 +89,46 @@ function deduplicateSources(chunks) {
     return [...sourceMap.values()].map((s, i) => ({ index: i + 1, ...s }));
 }
 
-function buildMessages({
-    query,
-    recentMessages = [],
-    chunks = [],
-    summary = "",
-}) {
-    const context = chunks
+// Ghép context từ các chunk theo format [1] (fileName) ...
+function formatContext(chunks) {
+    return chunks
         .map((c, i) => `[${i + 1}] (${c.source.fileName})\n${c.text}`)
-        .join("\n\n");
+        .join('\n\n');
+}
 
-    const systemPrompt = `You are an expert, helpful AI assistant for a Retrieval-Augmented Generation (RAG) system.
+function buildMessages({ query, recentMessages, chunks, summary }) {
+    const messages = [{ role: 'system', content: SYSTEM_PROMPT }];
 
-The conversation summary and recent conversation are provided ONLY to understand the user's intent, references, and follow-up questions.
-
-The retrieved CONTEXT is the ONLY source of factual information.
-
-Follow these strict rules:
-
-1. Base your answer ONLY on the retrieved CONTEXT.
-2. Never use conversation history or summary as factual evidence.
-3. If the CONTEXT is empty or does not contain enough information, respond EXACTLY:
-Không có thông tin
-4. Output Markdown.
-5. Use KaTeX for formulas.
-
-CONTEXT:
-${context}
-
-ANSWER:`;
-
-    const messages = [
-        {
-            role: "system",
-            content: systemPrompt,
-        },
-    ];
-
-    if (summary?.trim()) {
+    // Tóm tắt cuộc hội thoại trước đó (nếu có) — chỉ để hiểu ngữ cảnh hội thoại,
+    // KHÔNG được dùng làm nguồn thông tin trả lời
+    if (summary) {
         messages.push({
-            role: "system",
-            content: `Conversation summary:\n${summary}`,
+            role: 'system',
+            content:
+                'Conversation summary (for conversational context only, NOT a source of facts):\n' +
+                summary,
         });
     }
 
-    for (const item of recentMessages.slice(-MAX_RECENT)) {
-        if (
-            item &&
-            ["user", "assistant"].includes(item.role) &&
-            item.content?.trim()
-        ) {
-            messages.push({
-                role: item.role,
-                content: item.content,
-            });
+    // Chỉ giữ các tin nhắn gần nhất (đã lấy từ DB hoặc frontend)
+    if (Array.isArray(recentMessages)) {
+        for (const item of recentMessages.slice(-MAX_RECENT)) {
+            if (
+                item &&
+                ['user', 'assistant'].includes(item.role) &&
+                typeof item.content === 'string' &&
+                item.content.trim() !== ''
+            ) {
+                messages.push({ role: item.role, content: item.content });
+            }
         }
     }
 
+    // Tin nhắn cuối theo đúng template CONTEXT / USER QUESTION / ANSWER
+    const context = chunks.length > 0 ? formatContext(chunks) : '(empty)';
     messages.push({
-        role: "user",
-        content: query,
+        role: 'user',
+        content: `---\nCONTEXT:\n${context}\nUSER QUESTION:\n${query}\nANSWER:`,
     });
 
     return messages;
@@ -189,6 +183,26 @@ async function summarizeConversation(conversationId) {
     }
 }
 
+// Lưu tin nhắn assistant + kiểm tra tóm tắt (dùng chung cho cả 2 nhánh stream)
+async function persistAssistantMessage(conversationId, userId, content, sources) {
+    try {
+        await chatHistoryRepository.addMessage(conversationId, {
+            role: 'assistant',
+            content,
+            sources,
+        });
+
+        // Kiểm tra có cần tóm tắt không (chạy nền, không block)
+        const conv = await chatHistoryRepository.getConversation(conversationId, userId);
+        if (conv && conv.messageCount - conv.lastSummarizedAt >= SUMMARIZE_EVERY) {
+            // Chạy nền, không await
+            summarizeConversation(conversationId);
+        }
+    } catch (err) {
+        console.error('[chat] Lỗi lưu tin nhắn assistant:', err.message);
+    }
+}
+
 // Trả về { sources, conversationId, stream }
 async function chatStream({ userId, query, docId, conversationId }) {
     if (!query || String(query).trim() === '') {
@@ -227,6 +241,17 @@ async function chatStream({ userId, query, docId, conversationId }) {
         content: String(query),
     });
 
+    // Short-circuit: không có chunk nào → prompt bắt buộc trả lời "Không có thông tin",
+    // nên trả thẳng câu này mà không cần gọi OpenAI (tiết kiệm token).
+    // Nếu muốn model tự quyết định, xoá khối if này đi.
+    if (chunks.length === 0) {
+        async function* noInfoStream() {
+            yield NO_INFO_ANSWER;
+            await persistAssistantMessage(conversationId, userId, NO_INFO_ANSWER, sources);
+        }
+        return { sources, conversationId, stream: noInfoStream() };
+    }
+
     const client = getOpenAI();
     const stream = await client.chat.completions.create({
         model: OPENAI_MODEL,
@@ -251,23 +276,12 @@ async function chatStream({ userId, query, docId, conversationId }) {
             }
         }
 
-        // Stream xong → lưu tin nhắn assistant vào DB
-        try {
-            await chatHistoryRepository.addMessage(conversationId, {
-                role: 'assistant',
-                content: fullResponse,
-                sources,
-            });
+        // Nếu model trả lời "Không có thông tin" thì không gắn sources (tránh hiển thị nguồn sai)
+        const finalSources =
+            fullResponse.trim() === NO_INFO_ANSWER ? [] : sources;
 
-            // Kiểm tra có cần tóm tắt không (chạy nền, không block)
-            const conv = await chatHistoryRepository.getConversation(conversationId, userId);
-            if (conv && conv.messageCount - conv.lastSummarizedAt >= SUMMARIZE_EVERY) {
-                // Chạy nền, không await
-                summarizeConversation(conversationId);
-            }
-        } catch (err) {
-            console.error('[chat] Lỗi lưu tin nhắn assistant:', err.message);
-        }
+        // Stream xong → lưu tin nhắn assistant vào DB
+        await persistAssistantMessage(conversationId, userId, fullResponse, finalSources);
     }
 
     return { sources, conversationId, stream: textStream() };
