@@ -1,6 +1,3 @@
-# Compose tự động nạp file .env cùng thư mục để thay thế cho các biến ${...}.
-# Các service ứng dụng dùng env_file để nạp toàn bộ biến vào container.
-
 services:
   minio:
     image: minio/minio:latest
@@ -82,11 +79,11 @@ services:
       - mongodb
       - qdrant
 
-  rag_service:
+  rag-service:
     build:
       context: ./rag_service
       dockerfile: Dockerfile
-    container_name: rag_service
+    container_name: rag-service
     restart: unless-stopped
 
     ports:
@@ -101,11 +98,11 @@ services:
       - mongodb
       - qdrant
 
-  upload_service:
+  upload-service:
     build:
       context: ./upload_service
       dockerfile: Dockerfile
-    container_name: upload_service
+    container_name: upload-service
     restart: unless-stopped
 
     ports:
@@ -120,14 +117,13 @@ services:
       - mongodb
       - qdrant
 
-  rag_consumer:
+  rag-consumer:
     build:
       context: ./rag_service
       dockerfile: Dockerfile
-    container_name: rag_consumer
+    container_name: rag-consumer
     restart: unless-stopped
 
-    # Cùng image với rag_service nhưng chạy consumer xử lý embedding tài liệu
     command: ["python", "rag_consumer.py"]
 
     env_file:
@@ -139,11 +135,11 @@ services:
       - mongodb
       - qdrant
 
-  mail_worker:
+  mail-worker:
     build:
       context: ./backend
       dockerfile: Dockerfile.worker
-    container_name: mail_worker
+    container_name: mail-worker
     restart: unless-stopped
 
     env_file:
