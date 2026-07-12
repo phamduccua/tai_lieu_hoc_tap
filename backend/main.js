@@ -13,6 +13,7 @@ const authController = require('./controller/auth_controller');
 const chatController = require('./controller/chat_controller');
 const supportController = require('./controller/support_controller');
 const adminController = require('./controller/admin_controller');
+const testController = require('./controller/test');
 const userRepository = require('./repository/user_repository');
 const tokenBlacklistRepository = require('./repository/token_blacklist_repository');
 const chatUsageRepository = require('./repository/chat_usage_repository');
@@ -36,7 +37,7 @@ app.use('/documents', requireAuth, documentController);
 app.use('/chat', chatController);
 app.use('/support', supportController);
 app.use('/admin', adminController);
-
+app.use('/test', testController);
 async function start() {
     try {
         await connectDB();
