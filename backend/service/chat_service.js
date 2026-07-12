@@ -75,47 +75,68 @@ function deduplicateSources(chunks) {
     return [...sourceMap.values()].map((s, i) => ({ index: i + 1, ...s }));
 }
 
-function buildMessages({ query, recentMessages, chunks, summary }) {
-    let systemPrompt =
-        'Bạn là trợ lý học tập, trả lời bằng tiếng Việt, ngắn gọn và chính xác.\n' +
-        'Luôn trả lời bằng định dạng Markdown (dùng heading, bullet, bold, bảng khi phù hợp).';
+function buildMessages({
+    query,
+    recentMessages = [],
+    chunks = [],
+    summary = "",
+}) {
+    const context = chunks
+        .map((c, i) => `[${i + 1}] (${c.source.fileName})\n${c.text}`)
+        .join("\n\n");
 
-    if (chunks.length > 0) {
-        const context = chunks
-            .map((c, i) => `[${i + 1}] (${c.source.fileName})\n${c.text}`)
-            .join('\n\n');
-        systemPrompt +=
-            '\n\nDưới đây là các đoạn trích từ tài liệu của người dùng. ' +
-            'Ưu tiên trả lời dựa trên các đoạn này và ghi rõ nguồn theo dạng [1], [2]... khi trích dẫn. ' +
-            'Nếu tài liệu không có thông tin liên quan, hãy nói rõ rồi trả lời theo kiến thức chung.\n\n' +
-            context;
-    }
+    const systemPrompt = `You are an expert, helpful AI assistant for a Retrieval-Augmented Generation (RAG) system.
 
-    const messages = [{ role: 'system', content: systemPrompt }];
+The conversation summary and recent conversation are provided ONLY to understand the user's intent, references, and follow-up questions.
 
-    // Tóm tắt cuộc hội thoại trước đó (nếu có)
-    if (summary) {
+The retrieved CONTEXT is the ONLY source of factual information.
+
+Follow these strict rules:
+
+1. Base your answer ONLY on the retrieved CONTEXT.
+2. Never use conversation history or summary as factual evidence.
+3. If the CONTEXT is empty or does not contain enough information, respond EXACTLY:
+Không có thông tin
+4. Output Markdown.
+5. Use KaTeX for formulas.
+
+CONTEXT:
+${context}
+
+ANSWER:`;
+
+    const messages = [
+        {
+            role: "system",
+            content: systemPrompt,
+        },
+    ];
+
+    if (summary?.trim()) {
         messages.push({
-            role: 'system',
-            content: `Tóm tắt cuộc hội thoại trước đó:\n${summary}`,
+            role: "system",
+            content: `Conversation summary:\n${summary}`,
         });
     }
 
-    // Chỉ giữ các tin nhắn gần nhất (đã lấy từ DB hoặc frontend)
-    if (Array.isArray(recentMessages)) {
-        for (const item of recentMessages.slice(-MAX_RECENT)) {
-            if (
-                item &&
-                ['user', 'assistant'].includes(item.role) &&
-                typeof item.content === 'string' &&
-                item.content.trim() !== ''
-            ) {
-                messages.push({ role: item.role, content: item.content });
-            }
+    for (const item of recentMessages.slice(-MAX_RECENT)) {
+        if (
+            item &&
+            ["user", "assistant"].includes(item.role) &&
+            item.content?.trim()
+        ) {
+            messages.push({
+                role: item.role,
+                content: item.content,
+            });
         }
     }
 
-    messages.push({ role: 'user', content: query });
+    messages.push({
+        role: "user",
+        content: query,
+    });
+
     return messages;
 }
 
