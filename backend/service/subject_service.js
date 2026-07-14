@@ -22,7 +22,7 @@ function toBoolean(value) {
     return false;
 }
 
-async function validateSubject(data, { partial = false } = {}) {
+async function validateSubject(data, { partial = false } = {}, userId) {
     const errors = [];
 
     const requireField = (field, label) => {
@@ -48,7 +48,7 @@ async function validateSubject(data, { partial = false } = {}) {
         if (!isValidId(data.semesterId)) {
             errors.push('Học kỳ không hợp lệ');
         } else {
-            const semester = await semesterRepository.findById(data.semesterId);
+            const semester = await semesterRepository.findById(data.semesterId, userId);
             if (!semester) errors.push('Học kỳ không tồn tại');
         }
     }
@@ -135,8 +135,8 @@ async function validateSubject(data, { partial = false } = {}) {
     return normalized;
 }
 
-async function getAll(query = {}) {
-    const filter = {};
+async function getAll(query = {}, userId) {
+    const filter = { userId: String(userId) };
     if (query.semesterId) {
         if (!isValidId(query.semesterId)) throw new ServiceError('Học kỳ không hợp lệ', 400);
         filter.semesterId = new ObjectId(query.semesterId);
@@ -144,18 +144,18 @@ async function getAll(query = {}) {
     return subjectRepository.findAll(filter);
 }
 
-async function getById(id) {
+async function getById(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const subject = await subjectRepository.findById(id);
+    const subject = await subjectRepository.findById(id, userId);
     if (!subject) throw new ServiceError('Không tìm thấy môn học', 404);
     return subject;
 }
 
 // Lấy các môn học mới nhất (mặc định 2 môn) cho Trang chủ
-async function getRecent(query = {}) {
+async function getRecent(query = {}, userId) {
     const limit = Math.max(1, parseInt(query.limit, 10) || 2);
-    const filter = {};
+    const filter = { userId: String(userId) };
     if (query.semesterId) {
         if (!isValidId(query.semesterId)) throw new ServiceError('Học kỳ không hợp lệ', 400);
         filter.semesterId = new ObjectId(query.semesterId);
@@ -164,13 +164,16 @@ async function getRecent(query = {}) {
 }
 
 // Chi tiết môn học: thông tin môn + thống kê tiến độ + danh sách bài tập.
-async function getDetail(id) {
+async function getDetail(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const subject = await subjectRepository.findById(id);
+    const subject = await subjectRepository.findById(id, userId);
     if (!subject) throw new ServiceError('Không tìm thấy môn học', 404);
 
-    const assignments = await assignmentRepository.findAll({ subjectId: new ObjectId(id) });
+    const assignments = await assignmentRepository.findAll({
+        subjectId: new ObjectId(id),
+        userId: String(userId),
+    });
 
     const totalCount = assignments.length;
     const completedCount = assignments.filter(
@@ -197,11 +200,12 @@ async function getDetail(id) {
     };
 }
 
-async function create(payload) {
-    const data = await validateSubject(payload);
+async function create(payload, userId) {
+    const data = await validateSubject(payload, {}, userId);
     const now = new Date();
     return subjectRepository.create({
         ...data,
+        userId: String(userId),
         teacher: data.teacher || '',
         color: data.color || '',
         useForCPA: data.useForCPA !== undefined ? data.useForCPA : true,
@@ -211,24 +215,24 @@ async function create(payload) {
     });
 }
 
-async function update(id, payload) {
+async function update(id, payload, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const data = await validateSubject(payload, { partial: true });
+    const data = await validateSubject(payload, { partial: true }, userId);
     if (Object.keys(data).length === 0) {
         throw new ServiceError('Không có dữ liệu để cập nhật', 400);
     }
     data.updatedAt = new Date();
 
-    const updated = await subjectRepository.update(id, data);
+    const updated = await subjectRepository.update(id, data, userId);
     if (!updated) throw new ServiceError('Không tìm thấy môn học', 404);
     return updated;
 }
 
-async function remove(id) {
+async function remove(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const deleted = await subjectRepository.remove(id);
+    const deleted = await subjectRepository.remove(id, userId);
     if (!deleted) throw new ServiceError('Không tìm thấy môn học', 404);
     return true;
 }

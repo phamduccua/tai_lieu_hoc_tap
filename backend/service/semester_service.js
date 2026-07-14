@@ -71,8 +71,10 @@ function toBoolean(value) {
 }
 
 // Tính CPA, số môn, số tín chỉ của một học kỳ từ các môn thuộc kỳ đó.
-async function computeStats(semesterId) {
-    const subjects = await subjectRepository.findAll({ semesterId: new ObjectId(semesterId) });
+async function computeStats(semesterId, userId) {
+    const filter = { semesterId: new ObjectId(semesterId) };
+    if (userId) filter.userId = String(userId);
+    const subjects = await subjectRepository.findAll(filter);
 
     let totalCredits = 0;     // tổng tín chỉ của tất cả môn
     let gpaCredits = 0;       // tổng tín chỉ các môn được tính CPA và đã có điểm
@@ -99,37 +101,38 @@ async function computeStats(semesterId) {
     };
 }
 
-async function withStats(semester) {
+async function withStats(semester, userId) {
     if (!semester) return semester;
-    const stats = await computeStats(semester._id);
+    const stats = await computeStats(semester._id, userId);
     return { ...semester, ...stats };
 }
 
-async function getAll() {
-    const semesters = await semesterRepository.findAll();
-    return Promise.all(semesters.map(withStats));
+async function getAll(userId) {
+    const semesters = await semesterRepository.findAll({ userId: String(userId) });
+    return Promise.all(semesters.map((s) => withStats(s, userId)));
 }
 
-async function getById(id) {
+async function getById(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const semester = await semesterRepository.findById(id);
+    const semester = await semesterRepository.findById(id, userId);
     if (!semester) throw new ServiceError('Không tìm thấy học kỳ', 404);
-    return withStats(semester);
+    return withStats(semester, userId);
 }
 
-async function create(payload) {
+async function create(payload, userId) {
     const data = validateSemester(payload);
     const now = new Date();
     const isCurrent = data.isCurrent === true;
 
-    // Nếu đặt kỳ này làm hiện tại, bỏ cờ ở các kỳ khác trước
+    // Nếu đặt kỳ này làm hiện tại, bỏ cờ ở các kỳ khác của user trước
     if (isCurrent) {
-        await semesterRepository.clearCurrent();
+        await semesterRepository.clearCurrent(userId);
     }
 
     return semesterRepository.create({
         ...data,
+        userId: String(userId),
         isCurrent,
         status: data.status || 'active',
         createdAt: now,
@@ -137,7 +140,7 @@ async function create(payload) {
     });
 }
 
-async function update(id, payload) {
+async function update(id, payload, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
     const data = validateSemester(payload, { partial: true });
@@ -146,26 +149,26 @@ async function update(id, payload) {
     }
     data.updatedAt = new Date();
 
-    // Nếu đặt kỳ này làm hiện tại, bỏ cờ ở tất cả kỳ khác
+    // Nếu đặt kỳ này làm hiện tại, bỏ cờ ở tất cả kỳ khác của user
     if (data.isCurrent === true) {
-        await semesterRepository.clearCurrent(id);
+        await semesterRepository.clearCurrent(userId, id);
     }
 
-    const updated = await semesterRepository.update(id, data);
+    const updated = await semesterRepository.update(id, data, userId);
     if (!updated) throw new ServiceError('Không tìm thấy học kỳ', 404);
     return updated;
 }
 
 // Lấy học kỳ đang được đặt làm "kỳ hiện tại" (hiển thị mặc định trên Trang chủ)
-async function getCurrent() {
-    const semester = await semesterRepository.findCurrent();
-    return withStats(semester);
+async function getCurrent(userId) {
+    const semester = await semesterRepository.findCurrent(userId);
+    return withStats(semester, userId);
 }
 
-async function remove(id) {
+async function remove(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const deleted = await semesterRepository.remove(id);
+    const deleted = await semesterRepository.remove(id, userId);
     if (!deleted) throw new ServiceError('Không tìm thấy học kỳ', 404);
     return true;
 }

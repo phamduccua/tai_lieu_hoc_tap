@@ -21,7 +21,7 @@ function isValidId(id) {
 }
 
 // Gắn thông tin môn học (name, color, teacher) vào assignment, bỏ lộ raw subjectId.
-async function populateSubjects(items) {
+async function populateSubjects(items, userId) {
     const ids = [...new Set(
         items
             .filter((it) => it.subjectId)
@@ -29,9 +29,9 @@ async function populateSubjects(items) {
     )];
     if (ids.length === 0) return items;
 
-    const subjects = await subjectRepository.findAll({
-        _id: { $in: ids.map((id) => new ObjectId(id)) },
-    });
+    const subjectFilter = { _id: { $in: ids.map((id) => new ObjectId(id)) } };
+    if (userId) subjectFilter.userId = String(userId);
+    const subjects = await subjectRepository.findAll(subjectFilter);
     const map = new Map(subjects.map((s) => [s._id.toString(), s]));
 
     return items.map((it) => {
@@ -45,9 +45,9 @@ async function populateSubjects(items) {
     });
 }
 
-async function populateSubject(item) {
+async function populateSubject(item, userId) {
     if (!item) return item;
-    const [populated] = await populateSubjects([item]);
+    const [populated] = await populateSubjects([item], userId);
     return populated;
 }
 
@@ -58,7 +58,7 @@ function toBoolean(value) {
     return false;
 }
 
-async function validateAssignment(data, { partial = false } = {}) {
+async function validateAssignment(data, { partial = false } = {}, userId) {
     const errors = [];
 
     const requireField = (field, label) => {
@@ -106,7 +106,7 @@ async function validateAssignment(data, { partial = false } = {}) {
         if (!isValidId(data.subjectId)) {
             errors.push('Môn học không hợp lệ');
         } else {
-            const subject = await subjectRepository.findById(data.subjectId);
+            const subject = await subjectRepository.findById(data.subjectId, userId);
             if (!subject) errors.push('Môn học không tồn tại');
         }
     }
@@ -139,8 +139,8 @@ async function validateAssignment(data, { partial = false } = {}) {
     return normalized;
 }
 
-async function getAll(query = {}) {
-    const filter = {};
+async function getAll(query = {}, userId) {
+    const filter = { userId: String(userId) };
     if (query.subjectId) {
         if (!isValidId(query.subjectId)) throw new ServiceError('Môn học không hợp lệ', 400);
         filter.subjectId = new ObjectId(query.subjectId);
@@ -161,7 +161,7 @@ async function getAll(query = {}) {
         assignmentRepository.findAll(filter, { skip, limit }),
         assignmentRepository.count(filter),
     ]);
-    const items = await populateSubjects(raw);
+    const items = await populateSubjects(raw, userId);
 
     return {
         items,
@@ -175,19 +175,20 @@ async function getAll(query = {}) {
     };
 }
 
-async function getById(id) {
+async function getById(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const assignment = await assignmentRepository.findById(id);
+    const assignment = await assignmentRepository.findById(id, userId);
     if (!assignment) throw new ServiceError('Không tìm thấy bài tập', 404);
-    return populateSubject(assignment);
+    return populateSubject(assignment, userId);
 }
 
-async function create(payload) {
-    const data = await validateAssignment(payload);
+async function create(payload, userId) {
+    const data = await validateAssignment(payload, {}, userId);
     const now = new Date();
     return assignmentRepository.create({
         ...data,
+        userId: String(userId),
         priority: data.priority || 'medium',
         reminder: data.reminder !== undefined ? data.reminder : false,
         completed: data.completed !== undefined ? data.completed : false,
@@ -197,24 +198,24 @@ async function create(payload) {
     });
 }
 
-async function update(id, payload) {
+async function update(id, payload, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const data = await validateAssignment(payload, { partial: true });
+    const data = await validateAssignment(payload, { partial: true }, userId);
     if (Object.keys(data).length === 0) {
         throw new ServiceError('Không có dữ liệu để cập nhật', 400);
     }
     data.updatedAt = new Date();
 
-    const updated = await assignmentRepository.update(id, data);
+    const updated = await assignmentRepository.update(id, data, userId);
     if (!updated) throw new ServiceError('Không tìm thấy bài tập', 404);
     return updated;
 }
 
-async function remove(id) {
+async function remove(id, userId) {
     if (!isValidId(id)) throw new ServiceError('ID không hợp lệ', 400);
 
-    const deleted = await assignmentRepository.remove(id);
+    const deleted = await assignmentRepository.remove(id, userId);
     if (!deleted) throw new ServiceError('Không tìm thấy bài tập', 404);
     return true;
 }

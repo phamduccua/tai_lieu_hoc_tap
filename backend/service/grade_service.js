@@ -50,10 +50,10 @@ function sortSemesters(semesters) {
 }
 
 // Tổng hợp toàn bộ trang Điểm số: CPA tích lũy + điểm theo từng kỳ.
-async function getSummary() {
+async function getSummary(userId) {
     const [semesters, subjects] = await Promise.all([
-        semesterRepository.findAll(),
-        subjectRepository.findAll(),
+        semesterRepository.findAll({ userId: String(userId) }),
+        subjectRepository.findAll({ userId: String(userId) }),
     ]);
 
     // Gom môn theo học kỳ

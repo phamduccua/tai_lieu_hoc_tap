@@ -47,13 +47,13 @@ function getExtension(fileName) {
     return path.extname(fileName || '').toLowerCase();
 }
 
-// Tài liệu bắt buộc phải thuộc một môn học tồn tại
-async function requireSubject(subjectId) {
+// Tài liệu bắt buộc phải thuộc một môn học của chính người dùng
+async function requireSubject(subjectId, userId) {
     if (subjectId === undefined || subjectId === null || String(subjectId).trim() === '') {
         throw new ServiceError('Tài liệu phải thuộc một môn học', 400);
     }
     if (!isValidId(subjectId)) throw new ServiceError('Môn học không hợp lệ', 400);
-    const subject = await subjectRepository.findById(subjectId);
+    const subject = await subjectRepository.findById(subjectId, userId);
     if (!subject) throw new ServiceError('Môn học không tồn tại', 404);
     return subject;
 }
@@ -99,7 +99,7 @@ async function upload({ file, userId, subjectId }) {
         );
     }
 
-    await requireSubject(subjectId);
+    await requireSubject(subjectId, userId);
 
     // Kiểm tra giới hạn dung lượng của người dùng trước khi upload
     const quota = await getQuota(userId);
@@ -175,7 +175,7 @@ async function addLink({ url, title, userId, subjectId }) {
         throw new ServiceError('Tên miền của liên kết không hợp lệ', 400);
     }
 
-    await requireSubject(subjectId);
+    await requireSubject(subjectId, userId);
 
     const now = new Date();
     return documentRepository.create({

@@ -18,8 +18,15 @@ async function count(filter = {}) {
     return collection().countDocuments(filter);
 }
 
-async function findById(id) {
-    return collection().findOne({ _id: new ObjectId(id) });
+// Query theo _id có gắn userId để không truy cập được bài tập của người khác
+function scopedQuery(id, userId) {
+    const query = { _id: new ObjectId(id) };
+    if (userId) query.userId = String(userId);
+    return query;
+}
+
+async function findById(id, userId) {
+    return collection().findOne(scopedQuery(id, userId));
 }
 
 async function create(assignment) {
@@ -27,17 +34,17 @@ async function create(assignment) {
     return { _id: result.insertedId, ...assignment };
 }
 
-async function update(id, data) {
+async function update(id, data, userId) {
     const result = await collection().findOneAndUpdate(
-        { _id: new ObjectId(id) },
+        scopedQuery(id, userId),
         { $set: data },
         { returnDocument: 'after' }
     );
     return result;
 }
 
-async function remove(id) {
-    const result = await collection().deleteOne({ _id: new ObjectId(id) });
+async function remove(id, userId) {
+    const result = await collection().deleteOne(scopedQuery(id, userId));
     return result.deletedCount > 0;
 }
 

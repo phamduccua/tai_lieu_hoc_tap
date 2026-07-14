@@ -12,7 +12,7 @@ function handleError(res, err) {
 // GET /grades/summary - Tổng hợp trang Điểm số (CPA tích lũy + điểm theo từng kỳ)
 router.get('/summary', async (req, res) => {
     try {
-        const summary = await gradeService.getSummary();
+        const summary = await gradeService.getSummary(req.user.userId);
         res.json({ success: true, data: summary });
     } catch (err) {
         handleError(res, err);

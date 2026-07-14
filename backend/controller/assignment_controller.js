@@ -12,7 +12,7 @@ function handleError(res, err) {
 // GET /assignments?subjectId=...&completed=... - Danh sách bài tập
 router.get('/', async (req, res) => {
     try {
-        const { items, pagination } = await assignmentService.getAll(req.query);
+        const { items, pagination } = await assignmentService.getAll(req.query, req.user.userId);
         res.json({ success: true, data: items, pagination });
     } catch (err) {
         handleError(res, err);
@@ -22,7 +22,7 @@ router.get('/', async (req, res) => {
 // GET /assignments/:id - Chi tiết một bài tập
 router.get('/:id', async (req, res) => {
     try {
-        const assignment = await assignmentService.getById(req.params.id);
+        const assignment = await assignmentService.getById(req.params.id, req.user.userId);
         res.json({ success: true, data: assignment });
     } catch (err) {
         handleError(res, err);
@@ -32,7 +32,7 @@ router.get('/:id', async (req, res) => {
 // POST /assignments - Tạo bài tập mới
 router.post('/', async (req, res) => {
     try {
-        const created = await assignmentService.create(req.body);
+        const created = await assignmentService.create(req.body, req.user.userId);
         res.status(201).json({ success: true, data: created });
     } catch (err) {
         handleError(res, err);
@@ -42,7 +42,7 @@ router.post('/', async (req, res) => {
 // PUT/PATCH /assignments/:id - Cập nhật bài tập (kể cả đánh dấu Xong / Chưa làm qua { status })
 async function handleUpdate(req, res) {
     try {
-        const updated = await assignmentService.update(req.params.id, req.body);
+        const updated = await assignmentService.update(req.params.id, req.body, req.user.userId);
         res.json({ success: true, data: updated });
     } catch (err) {
         handleError(res, err);
@@ -55,7 +55,7 @@ router.patch('/:id', handleUpdate);
 // DELETE /assignments/:id - Xoá bài tập
 router.delete('/:id', async (req, res) => {
     try {
-        await assignmentService.remove(req.params.id);
+        await assignmentService.remove(req.params.id, req.user.userId);
         res.json({ success: true, message: 'Đã xoá bài tập' });
     } catch (err) {
         handleError(res, err);

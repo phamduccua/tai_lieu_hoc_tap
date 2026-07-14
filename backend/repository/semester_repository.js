@@ -11,8 +11,15 @@ async function findAll(filter = {}) {
     return collection().find(filter).sort({ createdAt: -1 }).toArray();
 }
 
-async function findById(id) {
-    return collection().findOne({ _id: new ObjectId(id) });
+// Tạo query theo _id, gắn kèm userId để không truy cập được dữ liệu người khác
+function scopedQuery(id, userId) {
+    const query = { _id: new ObjectId(id) };
+    if (userId) query.userId = String(userId);
+    return query;
+}
+
+async function findById(id, userId) {
+    return collection().findOne(scopedQuery(id, userId));
 }
 
 async function create(semester) {
@@ -20,30 +27,33 @@ async function create(semester) {
     return { _id: result.insertedId, ...semester };
 }
 
-async function update(id, data) {
+async function update(id, data, userId) {
     const result = await collection().findOneAndUpdate(
-        { _id: new ObjectId(id) },
+        scopedQuery(id, userId),
         { $set: data },
         { returnDocument: 'after' }
     );
     return result;
 }
 
-async function remove(id) {
-    const result = await collection().deleteOne({ _id: new ObjectId(id) });
+async function remove(id, userId) {
+    const result = await collection().deleteOne(scopedQuery(id, userId));
     return result.deletedCount > 0;
 }
 
-// Bỏ cờ "kỳ hiện tại" ở tất cả học kỳ (trừ exceptId nếu có).
+// Bỏ cờ "kỳ hiện tại" ở tất cả học kỳ của user (trừ exceptId nếu có).
 // Dùng để đảm bảo chỉ có duy nhất một học kỳ là kỳ hiện tại.
-async function clearCurrent(exceptId = null) {
+async function clearCurrent(userId, exceptId = null) {
     const filter = { isCurrent: true };
+    if (userId) filter.userId = String(userId);
     if (exceptId) filter._id = { $ne: new ObjectId(exceptId) };
     await collection().updateMany(filter, { $set: { isCurrent: false } });
 }
 
-async function findCurrent() {
-    return collection().findOne({ isCurrent: true });
+async function findCurrent(userId) {
+    const filter = { isCurrent: true };
+    if (userId) filter.userId = String(userId);
+    return collection().findOne(filter);
 }
 
 module.exports = { findAll, findById, create, update, remove, clearCurrent, findCurrent };

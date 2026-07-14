@@ -68,9 +68,9 @@ function isWithinSemester(date, semester) {
 }
 
 // Dựng lịch (buổi học + deadline bài tập) cho khoảng [start, end).
-async function buildSchedule(start, end, query = {}) {
-    // Phạm vi môn học (theo học kỳ nếu có)
-    const subjectFilter = {};
+async function buildSchedule(start, end, query = {}, userId) {
+    // Phạm vi môn học (của user, theo học kỳ nếu có)
+    const subjectFilter = { userId: String(userId) };
     if (query.semesterId) {
         if (!isValidId(query.semesterId)) throw new ServiceError('Học kỳ không hợp lệ', 400);
         subjectFilter.semesterId = new ObjectId(query.semesterId);
@@ -87,8 +87,8 @@ async function buildSchedule(start, end, query = {}) {
         : [];
     const semesterMap = new Map(semesters.map((s) => [s._id.toString(), s]));
 
-    // Bài tập có hạn nộp trong khoảng (giới hạn theo môn của kỳ nếu lọc học kỳ)
-    const assignmentFilter = { dueDate: { $gte: start, $lt: end } };
+    // Bài tập của user có hạn nộp trong khoảng (giới hạn theo môn của kỳ nếu lọc học kỳ)
+    const assignmentFilter = { userId: String(userId), dueDate: { $gte: start, $lt: end } };
     if (query.semesterId) {
         assignmentFilter.subjectId = { $in: subjects.map((s) => s._id) };
     }
@@ -167,7 +167,7 @@ function resolveRef(query) {
 }
 
 // Lịch theo tuần. query.date | query.from+to | query.semesterId
-async function getWeekly(query = {}) {
+async function getWeekly(query = {}, userId) {
     let start;
     let end;
     if (query.from && query.to) {
@@ -179,11 +179,11 @@ async function getWeekly(query = {}) {
     } else {
         ({ start, end } = getWeekRange(query.date || Date.now()));
     }
-    return buildSchedule(start, end, query);
+    return buildSchedule(start, end, query, userId);
 }
 
 // Lịch theo tháng. query.month ("YYYY-MM") | query.date | query.from+to | query.semesterId
-async function getMonthly(query = {}) {
+async function getMonthly(query = {}, userId) {
     let start;
     let end;
     if (query.from && query.to) {
@@ -195,7 +195,7 @@ async function getMonthly(query = {}) {
     } else {
         ({ start, end } = getMonthRange(resolveRef(query)));
     }
-    return buildSchedule(start, end, query);
+    return buildSchedule(start, end, query, userId);
 }
 
 module.exports = { getWeekly, getMonthly, ServiceError };

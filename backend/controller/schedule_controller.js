@@ -12,7 +12,7 @@ function handleError(res, err) {
 // GET /schedule/week?date=...&semesterId=... - Lịch tuần (buổi học + deadline bài tập)
 router.get('/week', async (req, res) => {
     try {
-        const schedule = await scheduleService.getWeekly(req.query);
+        const schedule = await scheduleService.getWeekly(req.query, req.user.userId);
         res.json({ success: true, ...schedule });
     } catch (err) {
         handleError(res, err);
@@ -22,7 +22,7 @@ router.get('/week', async (req, res) => {
 // GET /schedule/month?month=YYYY-MM&semesterId=... - Lịch tháng (buổi học + deadline bài tập)
 router.get('/month', async (req, res) => {
     try {
-        const schedule = await scheduleService.getMonthly(req.query);
+        const schedule = await scheduleService.getMonthly(req.query, req.user.userId);
         res.json({ success: true, ...schedule });
     } catch (err) {
         handleError(res, err);
